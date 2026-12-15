@@ -23,7 +23,8 @@ concurrency:
 jobs:
   snipe:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    # 25 min of retries + up to 15 min cool-down + setup.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
         with:
@@ -73,6 +74,12 @@ jobs:
       # until an instance is obtained. It waits in the concurrency queue until
       # this run ends. Only after a clean run: a config error stops the chain.
       # To stop it by hand: Actions > OCI A1 Sniper > ... > Disable workflow.
+      # Cool-down between runs: 12 min by default, or set the repository
+      # variable COOLDOWN_MINUTES (keep it at 15 or less: job timeout below).
+      - name: Cool down before the next run
+        if: success() && steps.snipe.outputs.done != 'true'
+        run: sleep $(( ${{ vars.COOLDOWN_MINUTES || 12 }} * 60 ))
+
       - name: Start the next run (no instance yet)
         if: success() && steps.snipe.outputs.done != 'true'
         env:
