@@ -68,3 +68,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow disable oci-sniper.yml --repo "${{ github.repository }}"
+
+      # GitHub's cron on forks is unreliable, so each run starts the next one
+      # until an instance is obtained. It waits in the concurrency queue until
+      # this run ends. Only after a clean run: a config error stops the chain.
+      # To stop it by hand: Actions > OCI A1 Sniper > ... > Disable workflow.
+      - name: Start the next run (no instance yet)
+        if: success() && steps.snipe.outputs.done != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run oci-sniper.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"
