@@ -8,6 +8,7 @@ name: OCI A1 Sniper
 on:
   schedule:
     # Every 15 min. GitHub cron is best-effort and can start a few minutes late.
+    # On a fork, the schedule only starts after a commit is pushed to the fork.
     - cron: "*/15 * * * *"
   workflow_dispatch:
 
