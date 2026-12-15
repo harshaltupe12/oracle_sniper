@@ -11,6 +11,10 @@ on:
     # On a fork, the schedule only starts after a commit is pushed to the fork.
     - cron: "*/15 * * * *"
   workflow_dispatch:
+    inputs:
+      chain:
+        description: "Chained run number (leave at 0 when starting by hand)"
+        default: "0"
 
 permissions:
   contents: read
@@ -76,12 +80,31 @@ jobs:
       # To stop it by hand: Actions > OCI A1 Sniper > ... > Disable workflow.
       # Cool-down between runs: 12 min by default, or set the repository
       # variable COOLDOWN_MINUTES (keep it at 15 or less: job timeout below).
-      - name: Cool down before the next run
+      # Safety cap: the chain stops by itself after MAX_CHAIN_RUNS runs
+      # (default 250, about 6-7 days), so it never loops forever.
+      - name: Check chain limit
+        id: chain
         if: success() && steps.snipe.outputs.done != 'true'
+        env:
+          CHAIN: ${{ inputs.chain }}
+          MAX: ${{ vars.MAX_CHAIN_RUNS || 250 }}
+        run: |
+          case "$CHAIN" in ''|*[!0-9]*) CHAIN=0 ;; esac
+          next=$((CHAIN + 1))
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          if [ "$next" -le "$MAX" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "Chained run $next of $MAX"
+          else
+            echo "Chain limit $MAX reached - stopping. Start it again by hand."
+          fi
+
+      - name: Cool down before the next run
+        if: steps.chain.outputs.go == 'true'
         run: sleep $(( ${{ vars.COOLDOWN_MINUTES || 12 }} * 60 ))
 
       - name: Start the next run (no instance yet)
-        if: success() && steps.snipe.outputs.done != 'true'
+        if: steps.chain.outputs.go == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run oci-sniper.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"
+        run: gh workflow run oci-sniper.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" -f chain=${{ steps.chain.outputs.next }}
